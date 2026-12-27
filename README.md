@@ -65,9 +65,9 @@ Send `Authorization: Bearer <token>` where a login is needed. Errors are `{ "err
 | G1 WebSocket hub on 2 instances with Redis pub/sub | Done. Set `REDIS_URL`; tested with two server processes |
 | G2 Innings summary with 3 highlights | Done |
 | Win chance and run graphs | Done |
-| Bonus: wicket push alerts | Built. Needs HTTPS (or localhost) and permission; subscriptions last 6 hours |
+| Bonus: wicket push alerts | Done. Needs HTTPS (or localhost), a login and permission; lasts 6 hours |
 | Bonus: offline PWA scorecard | Done |
-| Bonus: voice Ask the match | Built. Uses the browser's speech recognition (Chrome, Edge, Safari) |
+| Bonus: voice Ask the match | Done. Uses the browser's speech recognition (Chrome, Edge, Safari) and reads the answer aloud |
 
 **Known limits.** AI rewrites a ball's commentary only while someone is watching, to stay inside free AI quotas; other balls keep
 the line built from their own data. Ball history of the endless demo is kept for 6 hours.
@@ -78,6 +78,7 @@ the line built from their own data. Ball history of the endless demo is kept for
 npm test                                      # unit, contract, realtime and two-instance tests on a real MongoDB
 npm run test:load -- https://your-app 50 30   # the 50-client test against any running server
 node server/scripts/offline-check.js          # offline mode in headless Chrome or Edge
+node server/scripts/bonus-check.js            # wicket alerts and voice (see the notes in the file)
 ```
 
 ## Two instances with Redis
