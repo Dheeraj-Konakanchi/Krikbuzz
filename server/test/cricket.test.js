@@ -97,12 +97,13 @@ test('500 simulated games obey the laws and the scorecard adds up', () => {
 });
 
 test('prediction buckets and points', () => {
-  assert.deepEqual([0, 5, 6, 10, 11, 15, 16, 36].map(bucketFor), ['0-5', '0-5', '6-10', '6-10', '11-15', '11-15', '16+', '16+']);
+  assert.deepEqual([0, 5, 6, 10, 11, 36].map(bucketFor), ['0-5', '0-5', '6-10', '6-10', '11+', '11+']);
   assert.equal(pointsFor('6-10', 8), 10);
   assert.equal(pointsFor('0-5', 8), 3);
-  assert.equal(pointsFor('11-15', 8), 3);
-  assert.equal(pointsFor('16+', 8), 0);
-  assert.equal(BUCKETS.length, 4);
+  assert.equal(pointsFor('11+', 8), 3);
+  assert.equal(pointsFor('11+', 3), 0);
+  assert.equal(pointsFor('0-5', 14), 0);
+  assert.deepEqual(BUCKETS, ['0-5', '6-10', '11+']);
 });
 
 test('the open over is always the next one that has not started', () => {

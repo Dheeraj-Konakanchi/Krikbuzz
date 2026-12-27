@@ -82,10 +82,12 @@ test('predictions: next over only, once per fan, locked, scored, on the leaderbo
   const path = '/api/matches/derby/predictions';
   const fan = await app.newFan('Scorer');
   const { openOver } = (await app.call('GET', '/api/matches/derby')).body;
-  const pick = { over: openOver.over, bucket: '6-10' };
+  const pick = { innings: openOver.innings, over: openOver.over, bucket: '6-10' };
 
   assert.equal((await app.call('POST', path, { body: pick })).status, 401);
   assert.equal((await app.call('POST', path, { token: fan.token, body: { ...pick, bucket: '7-8' } })).status, 400);
+  const other = await app.newFan('Big Over');
+  assert.equal((await app.call('POST', path, { token: other.token, body: { ...pick, bucket: '11+' } })).status, 201);
   assert.equal((await app.call('POST', path, { token: fan.token, body: { ...pick, over: openOver.over + 1 } })).status, 409);
 
   // Ten simultaneous requests: exactly one may win.
@@ -105,13 +107,15 @@ test('predictions: next over only, once per fan, locked, scored, on the leaderbo
   const settled = await socket.until((m) => m.type === 'over_settled' && m.over === openOver.over);
   const { runs } = engine.state.innings[0].overs.find((o) => o.over === openOver.over);
   assert.equal(settled.runs, runs);
-  assert.equal(settled.leaderboard[0].name, 'Scorer');
+  assert.deepEqual(settled.leaderboard.map((row) => row.name).sort(), ['Big Over', 'Scorer']);
   const mine = (await app.call('GET', path, { token: fan.token })).body.predictions[0];
   assert.equal(mine.status, 'settled');
   assert.equal(mine.points, pointsFor('6-10', runs));
   assert.equal(mine.points === 10, bucketFor(runs) === '6-10');
   const board = (await app.call('GET', '/api/matches/derby/leaderboard')).body.leaderboard;
-  assert.equal(board[0].points, mine.points);
+  assert.equal(board.find((row) => row.name === 'Scorer').points, mine.points);
+  assert.equal(board.find((row) => row.name === 'Big Over').points, pointsFor('11+', runs));
+  assert.ok(board[0].points >= board[1].points);
   await socket.close();
 });
 

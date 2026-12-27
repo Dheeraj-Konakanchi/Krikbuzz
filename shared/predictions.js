@@ -1,14 +1,12 @@
 import { OVERS_PER_INNINGS, currentInnings, isGameOver } from './scorecard.js';
 
-export const BUCKETS = ['0-5', '6-10', '11-15', '16+'];
+export const BUCKETS = ['0-5', '6-10', '11+'];
 export const POINTS_EXACT = 10;
 export const POINTS_ADJACENT = 3;
 
 export function bucketFor(runs) {
   if (runs <= 5) return '0-5';
-  if (runs <= 10) return '6-10';
-  if (runs <= 15) return '11-15';
-  return '16+';
+  return runs <= 10 ? '6-10' : '11+';
 }
 
 /** 10 for the right bucket, 3 for the one next to it, otherwise 0. */

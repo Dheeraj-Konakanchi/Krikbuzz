@@ -126,7 +126,7 @@ abbr { text-decoration: none; }
 .fow { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { font: 700 1.5rem/1.15 var(--narrow); padding: 0; }
-.buckets { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin: .75rem 0; }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: .75rem 0; }
 .bucket { position: relative; } .bucket input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .bucket span { display: grid; place-items: center; min-height: 56px; border: 2px solid var(--line); border-radius: 6px; font: 700 1.4rem var(--narrow); }
 .bucket input:checked + span { border-color: var(--action); background: var(--action); color: var(--action-ink); } .bucket input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
