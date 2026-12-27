@@ -1,4 +1,5 @@
-// One engine per match. It owns the in-memory scorecard and is the only writer of balls.
+// One engine per match. It owns the in-memory scorecard. Only the leading instance bowls on
+// a timer; every instance keeps the same scorecard and serves its own fans.
 import {
   applyBall, chase, currentInnings, emptyState, isGameOver, winChance,
 } from '../../../shared/scorecard.js';
@@ -28,6 +29,7 @@ export class MatchEngine {
     this.oldestSeq = 1;
     this.lockedOver = null;
     this.timer = null;
+    this.changedAt = 0; // when this instance last changed match.running
     this.queue = Promise.resolve();
     this.commentator = new Commentator(this);
   }
@@ -63,7 +65,7 @@ export class MatchEngine {
       if (this.timer === null) return;
       if (isGameOver(this.state) && !this.match.loops) {
         this.timer = null;
-        this.match.running = false;
+        this.setRunning(false);
         await Match.updateOne({ _id: this.id }, { running: false }).catch(() => {});
         this.hub.broadcast(this.id, { type: 'status', status: this.status });
         return;
@@ -76,6 +78,11 @@ export class MatchEngine {
   stop() {
     clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  setRunning(running) {
+    this.match.running = running;
+    this.changedAt = Date.now();
   }
 
   /** Bowls one ball. Calls are queued, so the timer and an admin can never overlap. */
@@ -98,13 +105,16 @@ export class MatchEngine {
       return null;
     }
     this.receive(ball);
+    this.hub.bus.publish({ kind: 'ball', matchId: this.id, ball });
     this.afterBall(ball).catch((error) => console.error(`[${this.id}] after ball:`, error.message));
     return ball;
   }
 
   /** Adds a stored ball to the scorecard and sends it to every connected fan. */
   receive(ball) {
+    if (ball.seq !== this.state.seq + 1) return; // already have it, or a gap that catchUp will fill
     applyBall(this.state, ball);
+    this.commentator.add(ball);
     this.lastBall = ball;
     const frame = frameOf(ball);
     this.frames.push(frame);
@@ -116,9 +126,8 @@ export class MatchEngine {
   async afterBall(ball) {
     const state = this.state;
     const innings = state.innings.find((i) => i.number === ball.innings);
-    const over = innings.overs.at(-1);
+    const over = innings.overs.find((o) => o.over === ball.over);
     const finished = over.complete ? { game: ball.game, innings: ball.innings, over: over.over, runs: over.runs } : null;
-    this.commentator.add(ball);
     if (ball.wicket) pushWicket(this.match, ball, innings).catch((e) => console.warn('[push]', e.message));
     if (ball.inningsEnd) this.summariseInnings(structuredClone(state), ball.innings);
     if (finished) await settleOver(this, finished);
@@ -138,18 +147,29 @@ export class MatchEngine {
     }
   }
 
+  /** A ball bowled by another instance, received through Redis. */
+  async receiveRemote(ball) {
+    if (ball.seq > this.state.seq + 1) await this.catchUp(); // one was missed: read it from MongoDB
+    else this.receive(ball);
+  }
+
   /** Reads balls written by another instance. */
   async catchUp() {
     const balls = await Ball.find({ matchId: this.id, seq: { $gt: this.state.seq } }, { _id: 0 }).sort({ seq: 1 }).lean();
-    for (const ball of balls) if (ball.seq > this.state.seq) this.receive(ball);
+    for (const ball of balls) this.receive(ball);
   }
 
   replaceCommentary(lines) {
+    this.applyCommentary(lines);
+    this.hub.bus.publish({ kind: 'commentary', matchId: this.id, lines });
+  }
+
+  applyCommentary(lines) {
     for (const line of lines) {
       const frame = this.frames.find((f) => f.seq === line.seq);
       if (frame) frame.json = JSON.stringify({ ...JSON.parse(frame.json), commentary: line.text, commentaryBy: 'ai' });
     }
-    this.hub.broadcast(this.id, { type: 'commentary', lines });
+    this.hub.deliver(this.id, { type: 'commentary', lines });
   }
 
   /** Balls after `seq`, oldest first: from memory when possible, else from MongoDB. */
@@ -171,7 +191,7 @@ export class MatchEngine {
   }
 
   get status() {
-    if (this.running || this.match.running) return 'live';
+    if (this.match.running) return 'live';
     if (!this.state.innings.length) return 'upcoming';
     return this.state.result ? 'completed' : 'paused';
   }

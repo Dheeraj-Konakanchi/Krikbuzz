@@ -18,6 +18,7 @@ export const config = {
   port: int('PORT', 4000),
   mongoUri: env.MONGODB_URI || 'mongodb://127.0.0.1:27017/krikbuzz',
   jwtSecret: env.JWT_SECRET || randomBytes(32).toString('hex'),
+  redisUrl: env.REDIS_URL || '', // only needed to run more than one instance
   // The brief asks for a ball at least every 3 s; 2.5 s leaves room for a slow database write.
   ballIntervalMs: Math.min(3000, int('BALL_INTERVAL_MS', 2500)),
   ballRetentionHours: int('BALL_RETENTION_HOURS', 6),

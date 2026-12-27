@@ -7,7 +7,8 @@ import { settleBacklog } from './predictions.js';
 
 const LEASE_MS = 10_000;
 const RENEW_MS = 2_000;
-const FOLLOW_MS = 400;
+const FOLLOW_MS = 400; // reading new balls from MongoDB when there is no Redis
+const FOLLOW_WITH_REDIS_MS = 5_000; // with Redis this is only a safety net
 const PRUNE_MS = 30 * 60_000;
 
 export class MatchManager {
@@ -16,6 +17,7 @@ export class MatchManager {
     this.engines = new Map();
     this.owner = randomUUID();
     this.leading = false;
+    this.lastFollow = 0;
     this.timers = [];
   }
 
@@ -27,11 +29,35 @@ export class MatchManager {
       await engine.load();
       this.engines.set(match._id, engine);
     }
+    await this.hub.bus.start((message) => this.onBus(message));
     await this.compete();
-    this.repeat(() => this.compete(), RENEW_MS);
+    await this.follow(); // balls bowled between loading and subscribing
+    this.repeat(async () => { await this.compete(); await this.syncRunning(); }, RENEW_MS);
     this.repeat(() => this.follow(), FOLLOW_MS);
     this.repeat(() => this.leading && this.each((e) => e.commentator.tick()), 1000);
     this.repeat(() => this.leading && this.each((e) => e.prune()), PRUNE_MS);
+  }
+
+  /** Something that happened on another instance. */
+  onBus({ from, kind, matchId, ...data }) {
+    const engine = this.engine(matchId);
+    if (!engine) return;
+    if (kind === 'ball') engine.receiveRemote(data.ball).catch((error) => console.error('[redis] ball:', error.message));
+    if (kind === 'commentary') engine.applyCommentary(data.lines);
+    if (kind === 'viewers') this.hub.setRemoteViewers(from, matchId, data.count);
+    if (kind === 'event') this.hub.deliver(matchId, data.message);
+  }
+
+  /** Picks up start and pause orders that reached another instance. */
+  async syncRunning() {
+    const readAt = Date.now();
+    for (const { _id, running } of await Match.find({}, { running: 1 }).lean()) {
+      const engine = this.engine(_id);
+      if (!engine || engine.changedAt >= readAt || engine.match.running === running) continue;
+      engine.match.running = running;
+      if (this.leading && running) engine.start();
+      if (!running) engine.stop();
+    }
   }
 
   /** Runs a job on a timer, never overlapping itself. */
@@ -81,15 +107,18 @@ export class MatchManager {
     }
   }
 
-  /** Followers read new balls from MongoDB so their own fans still get them within a second. */
+  /** Balls normally arrive through Redis. This covers running without it, or losing it. */
   async follow() {
-    if (!this.leading) await this.each((engine) => engine.catchUp());
+    if (this.leading || (this.hub.bus.ready && Date.now() - this.lastFollow < FOLLOW_WITH_REDIS_MS)) return;
+    this.lastFollow = Date.now();
+    await this.each((engine) => engine.catchUp());
   }
 
   async close() {
     this.timers.forEach(clearInterval);
     for (const engine of this.engines.values()) engine.stop();
     await this.each((engine) => engine.queue);
+    this.hub.bus.close();
     if (this.leading) await Lease.deleteOne({ _id: 'simulator', owner: this.owner });
   }
 }

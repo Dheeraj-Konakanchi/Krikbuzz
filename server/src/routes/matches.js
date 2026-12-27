@@ -9,8 +9,8 @@ import { leaderboard } from '../engine/predictions.js';
 import { isPushEndpoint, pushPublicKey } from '../engine/push.js';
 import { requireAdmin, requireUser } from '../lib/auth.js';
 import { HttpError, isDuplicateKey, parse } from '../lib/errors.js';
-import { SlidingWindow } from '../lib/rateLimit.js';
-import { ChatMessage, Match, Prediction, PushSubscription, Summary } from '../models.js';
+import { takeChatAllowance } from '../lib/chatAllowance.js';
+import { Ball, ChatMessage, Match, Prediction, PushSubscription, Summary } from '../models.js';
 
 const CHAT_LIMIT = 5;
 const CHAT_WINDOW_MS = 10_000;
@@ -27,7 +27,6 @@ const predictionView = (p) => ({
 
 export function matchesRouter(manager, hub) {
   const router = Router();
-  const chatWindow = new SlidingWindow(CHAT_LIMIT, CHAT_WINDOW_MS);
   const askLimit = rateLimit({
     windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false,
     message: { error: 'Too many questions. Wait a minute and ask again', code: 'rate_limited' },
@@ -70,7 +69,9 @@ export function matchesRouter(manager, hub) {
     const { engine, user } = req;
     const { over, innings, bucket: choice } = parse(predictBody, req.body);
     const open = engine.openOver;
-    if (!open || (engine.state.result && !engine.match.loops)) {
+    // Another instance may have bowled the first ball a moment ago, so ask the stored balls too.
+    const started = open && !manager.leading && await Ball.exists({ matchId: engine.id, ...open });
+    if (!open || started || (engine.state.result && !engine.match.loops)) {
       throw new HttpError(409, 'over_locked', 'That over has started, so predictions are closed');
     }
     if ((over && over !== open.over) || (innings && innings !== open.innings)) {
@@ -103,7 +104,7 @@ export function matchesRouter(manager, hub) {
     const { engine, user } = req;
     const message = parse(text(300, 'Write a message first'), req.body?.text ?? req.body?.message);
     // Counted before moderation, so blocked messages use up the allowance too.
-    const waitMs = chatWindow.take(`${engine.id}:${user._id}`);
+    const waitMs = await takeChatAllowance(`${engine.id}:${user._id}`, CHAT_LIMIT, CHAT_WINDOW_MS);
     if (waitMs) {
       const seconds = Math.ceil(waitMs / 1000);
       res.set('Retry-After', String(seconds));
@@ -156,22 +157,22 @@ export function matchesRouter(manager, hub) {
   router.post('/:id/simulate', requireAdmin, async (req, res) => {
     const { engine } = req;
     const { action, balls } = parse(simulateBody, req.body);
-    if (!manager.leading) throw new HttpError(503, 'not_ready', 'The server is restarting. Try again in a few seconds');
     if (action === 'pause' && engine.match.loops) throw new HttpError(409, 'always_live', 'The demo match is always live and cannot be paused');
     let bowled = 0;
     for (; bowled < (balls ?? 0); bowled += 1) {
       if (bowled && engine.state.result && !engine.match.loops) break;
-      await engine.bowl();
+      // null: another instance bowled that ball first, and it has now been read. Try once more.
+      if (!await engine.bowl()) await engine.bowl();
     }
     if (action === 'pause' || action === 'start' || !balls) {
       const running = action !== 'pause';
       await Match.updateOne({ _id: engine.id }, { running });
-      engine.match.running = running;
-      if (running) engine.start();
-      else engine.stop();
+      engine.setRunning(running);
+      if (!running) engine.stop();
+      else if (manager.leading) engine.start(); // otherwise the leader sees the change within 2 s
     }
     hub.broadcast(engine.id, { type: 'status', status: engine.status });
-    res.json({ matchId: engine.id, status: engine.status, running: engine.running, bowled, lastSeq: engine.lastSeq });
+    res.json({ matchId: engine.id, status: engine.status, running: engine.match.running, bowled, lastSeq: engine.lastSeq });
   });
 
   return router;

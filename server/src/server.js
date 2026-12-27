@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { config } from './config.js';
+import { Bus } from './engine/bus.js';
 import { Hub } from './engine/hub.js';
 import { MatchManager } from './engine/manager.js';
 import { setUpPush } from './engine/push.js';
@@ -15,7 +16,7 @@ export async function startServer({ port = config.port, mongoUri = config.mongoU
   await seed();
   await setUpPush();
 
-  const hub = new Hub();
+  const hub = new Hub(new Bus(config.redisUrl));
   const manager = new MatchManager(hub);
   await manager.start();
   const server = createServer(createApp(manager, hub));

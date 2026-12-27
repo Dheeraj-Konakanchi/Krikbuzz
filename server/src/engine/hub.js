@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws';
 const HEARTBEAT_MS = 25_000;
 const MAX_BUFFERED = 1024 * 1024; // a socket this far behind is cut; it reconnects and replays
 const REPLAY_PAGE = 200;
+const REMOTE_COUNT_MS = 12_000; // forget another instance's viewers after this silence
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -14,7 +15,9 @@ export function parseSince(value) {
 }
 
 export class Hub {
-  constructor() {
+  constructor(bus) {
+    this.bus = bus;
+    this.remote = new Map(); // `${instance}:${matchId}` -> { matchId, count, at }
     this.rooms = new Map(); // matchId -> Set of clients
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
     this.heartbeat = setInterval(() => this.beat(), HEARTBEAT_MS);
@@ -46,8 +49,17 @@ export class Hub {
     return this.rooms.get(matchId);
   }
 
+  /** Fans of a match on every instance. */
   viewers(matchId) {
-    return this.rooms.get(matchId)?.size ?? 0;
+    let count = this.rooms.get(matchId)?.size ?? 0;
+    for (const other of this.remote.values()) {
+      if (other.matchId === matchId && Date.now() - other.at < REMOTE_COUNT_MS) count += other.count;
+    }
+    return count;
+  }
+
+  setRemoteViewers(instance, matchId, count) {
+    this.remote.set(`${instance}:${matchId}`, { matchId, count, at: Date.now() });
   }
 
   join(ws, engine, since) {
@@ -122,7 +134,14 @@ export class Hub {
     }
   }
 
+  /** Sends to the fans of every instance: ours directly, the others through Redis. */
   broadcast(matchId, message) {
+    this.deliver(matchId, message);
+    this.bus.publish({ kind: 'event', matchId, message });
+  }
+
+  /** Sends to the fans connected here. */
+  deliver(matchId, message) {
     const json = JSON.stringify({ matchId, ...message });
     for (const { ws } of this.room(matchId)) {
       if (ws.readyState === ws.OPEN && ws.bufferedAmount < MAX_BUFFERED) ws.send(json);
@@ -143,9 +162,11 @@ export class Hub {
 
   sendViewerCounts() {
     for (const [matchId, room] of this.rooms) {
-      if (room.size && room.lastCount !== room.size) {
-        room.lastCount = room.size;
-        this.broadcast(matchId, { type: 'viewers', count: room.size });
+      this.bus.publish({ kind: 'viewers', matchId, count: room.size });
+      const count = this.viewers(matchId);
+      if (room.size && room.lastCount !== count) {
+        room.lastCount = count;
+        this.deliver(matchId, { type: 'viewers', count });
       }
     }
   }

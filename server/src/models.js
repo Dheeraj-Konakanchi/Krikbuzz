@@ -118,6 +118,7 @@ const pushSchema = new Schema(
   options,
 );
 
+const allowanceSchema = new Schema({ _id: String, hits: [Number], expiresAt: { type: Date, expires: 0 } }, options);
 const leaseSchema = new Schema({ _id: String, owner: String, expiresAt: Date }, options);
 const settingSchema = new Schema({ _id: String, value: Schema.Types.Mixed }, options);
 
@@ -128,6 +129,7 @@ export const Prediction = model('Prediction', predictionSchema);
 export const ChatMessage = model('ChatMessage', chatSchema);
 export const Summary = model('Summary', summarySchema);
 export const PushSubscription = model('PushSubscription', pushSchema);
+export const ChatAllowance = model('ChatAllowance', allowanceSchema);
 export const Lease = model('Lease', leaseSchema);
 export const Setting = model('Setting', settingSchema);
-export const allModels = [User, Match, Ball, Prediction, ChatMessage, Summary, PushSubscription, Lease, Setting];
+export const allModels = [User, Match, Ball, Prediction, ChatMessage, Summary, PushSubscription, ChatAllowance, Lease, Setting];
