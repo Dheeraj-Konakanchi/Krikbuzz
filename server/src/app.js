@@ -43,7 +43,7 @@ export function createApp(manager, hub) {
     },
   }));
   app.use((req, res, next) => {
-    if (req.method !== 'GET' || path.extname(req.path)) throw new HttpError(404, 'not_found', 'Not found');
+    if (!['GET', 'HEAD'].includes(req.method) || path.extname(req.path)) throw new HttpError(404, 'not_found', 'Not found');
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(DIST, 'index.html'), (error) => error && next(new HttpError(404, 'not_built', 'Run npm run build first')));
   });
