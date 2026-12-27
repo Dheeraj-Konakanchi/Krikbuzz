@@ -17,6 +17,8 @@ services:
         generateValue: true
       - key: MONGODB_URI
         sync: false
+      - key: REDIS_URL # optional, only for more than one instance
+        sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY

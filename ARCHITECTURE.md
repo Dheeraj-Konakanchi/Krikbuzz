@@ -16,6 +16,7 @@ flowchart LR
   UI <-- "/ws?matchId&since" --> HUB
   ENG -- "1. store ball" --> DB[(MongoDB)]
   ENG -- "2. broadcast" --> HUB
+  HUB <-- "pub/sub" --> R[(Redis)] <--> OTHER[Other instances]
   REST --> DB
   COM --> LLM[Groq / Gemini / OpenRouter]
   MOD --> LLM
@@ -51,9 +52,22 @@ Balls are timed from the start of the previous one (2.5 s), so a slow write does
 | `chatmessages` | matchId, userId, text | (matchId, createdAt); deleted after 30 days |
 | `summaries` | matchId, game, innings, summary, highlights | unique (matchId, game, innings) |
 | `pushsubscriptions` | endpoint, matchId, expiresAt | unique endpoint; expires by itself |
+| `chatallowances` | hits (times of recent messages) | expires by itself |
 | `leases` | owner, expiresAt | which instance is bowling |
 
 `game` counts the repeats of a looping match. `seq` never resets, so a client's position stays valid when a new game begins.
+
+## Two or more instances (G1)
+
+Every instance keeps the full scorecard and serves its own sockets. A lease in MongoDB picks the one that bowls.
+
+- **Balls:** the bowling instance stores a ball, sends it to its own fans and publishes it on one Redis channel. The others apply it and pass it on.
+- **Redis pub/sub can drop messages, so it is never the record.** Each instance checks `seq`. If one is missing, it reads the gap from MongoDB.
+  If Redis is down, instances read new balls from MongoDB every 400 ms, still inside the 1 second target.
+- **Also shared through Redis:** chat, settled overs, AI lines, summaries and viewer counts.
+- **Rules that must hold everywhere are in MongoDB, not in memory:** one prediction per over (unique index) and 5 chat messages per 10 seconds
+  (one atomic update).
+- A fan can lose one instance and resume on the other with the same `since`. If the bowling instance dies, another takes over in about 10 seconds.
 
 ## Questions worth asking
 
@@ -83,8 +97,8 @@ repeated or sent out of order. The browser checks too: if a `seq` skips ahead, i
 1. **Chat.** Each message goes to every fan, so traffic grows with fans × messages. At 100,000 fans, 20 messages a second is two million sends a second.
    Fix: batch chat every 250–500 ms and split fans into rooms.
 2. **Fan-out from one process.** A ball is about 600 bytes, so 100,000 copies are 60 MB every 2.5 s (around 190 Mbit/s), plus memory for each
-   socket and a send loop that blocks the event loop. Fix: one simulator, many socket servers, balls passed between them by Redis pub/sub.
-   The engine already separates storing from broadcasting, and `seq` lets a server detect and fill a gap.
+   socket and a send loop that blocks the event loop. Fix: more instances. The Redis fan-out above already does this; around 10,000
+   sockets each is a sensible first target to load-test.
 3. **Reconnect storms.** A restart brings everyone back at once. Clients already back off with jitter, and replays come from memory. Next: serve replay
    pages from a CDN, since a range of stored balls hardly changes.
 4. **Leaderboard.** It is an aggregation after each over. Fix: running totals per fan, or a Redis sorted set.
@@ -95,10 +109,10 @@ MongoDB writes do not break first: a match is one small insert every 2.5 seconds
 
 | Choice | Why | Cost |
 |---|---|---|
-| One Node service for API, sockets and web app | One URL, no cross-origin setup, simple to host | Scaling out needs Redis for chat and rate limits |
+| One Node service for API, sockets and web app | One URL, no cross-origin setup, simple to host | Sockets and the API scale together, not separately |
 | `ws`, not Socket.IO | The contract asks for plain JSON WebSockets | Heartbeat and reconnect are written here |
 | Store the ball, then broadcast | A fan never sees a ball that a replay would not have | Adds one database round trip (milliseconds) |
-| Lease in MongoDB | During a deploy two instances overlap; only one may bowl. The other follows by reading new balls every 400 ms | Up to 10 s without balls if the bowling instance crashes |
+| Lease in MongoDB | During a deploy two instances overlap; only one may bowl. The other follows | Up to 10 s without balls if the bowling instance crashes |
 | Commentary in two steps | The feed never waits for a model | The AI line appears a few seconds after the ball |
 | AI commentary only while someone watches | A nonstop match bowls about 34,000 balls a day, far beyond free quotas | Balls nobody watched keep the plain line |
 | Moderation allows a message when the LLM is down | Chat keeps working, and the word list still applies | Subtle abuse can pass during an outage |

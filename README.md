@@ -42,7 +42,7 @@ Send `Authorization: Bearer <token>` where a login is needed. Errors are `{ "err
 | `GET /api/matches/:id` | | Scorecard and the over open for predictions |
 | `GET /api/matches/:id/balls?since=<seq>` | | `{ balls: [...] }`, every ball after `seq`, in order |
 | `WS /ws?matchId=<id>&since=<seq>` | | Missed balls first, then live. Each is `{ "type": "ball", "seq": n, ... }` |
-| `POST /api/matches/:id/predictions` | fan | `{ over, bucket }`, bucket `0-5`, `6-10`, `11-15` or `16+`. `409` if locked or repeated |
+| `POST /api/matches/:id/predictions` | fan | `{ innings, over, bucket }`, bucket `0-5`, `6-10` or `11+`; `over` is the next over, counted from 1. `409` if locked or repeated |
 | `GET /api/matches/:id/predictions` | fan | Your predictions and the open over |
 | `GET /api/matches/:id/leaderboard` | | |
 | `POST /api/matches/:id/chat` | fan | `{ text }`. `429` after 5 in 10 s, `422` if abusive |
@@ -62,23 +62,33 @@ Send `Authorization: Bearer <token>` where a login is needed. Errors are `{ "err
 | M5 Fan chat | Done. Realtime, 5 per 10 s, word list plus LLM moderation |
 | M6 AI | Done. A line for every ball, and Ask the match with refusals |
 | M7 Product quality | Done. Mobile layout, loading/empty/error states, keyboard and screen-reader support |
-| Innings summary with 3 highlights | Done |
+| G1 WebSocket hub on 2 instances with Redis pub/sub | Done. Set `REDIS_URL`; tested with two server processes |
+| G2 Innings summary with 3 highlights | Done |
 | Win chance and run graphs | Done |
 | Bonus: wicket push alerts | Built. Needs HTTPS (or localhost) and permission; subscriptions last 6 hours |
 | Bonus: offline PWA scorecard | Done |
 | Bonus: voice Ask the match | Built. Uses the browser's speech recognition (Chrome, Edge, Safari) |
 
 **Known limits.** AI rewrites a ball's commentary only while someone is watching, to stay inside free AI quotas; other balls keep
-the line built from their own data. Ball history of the endless demo is kept for 6 hours. Chat and rate limits assume one server
-instance (see ARCHITECTURE.md).
+the line built from their own data. Ball history of the endless demo is kept for 6 hours.
 
 ## Tests
 
 ```bash
-npm test                                      # unit, contract and realtime tests on a real MongoDB
+npm test                                      # unit, contract, realtime and two-instance tests on a real MongoDB
 npm run test:load -- https://your-app 50 30   # the 50-client test against any running server
 node server/scripts/offline-check.js          # offline mode in headless Chrome or Edge
 ```
+
+## Two instances with Redis
+
+```bash
+docker compose up --build     # MongoDB, Redis and two servers: http://localhost:4001 and http://localhost:4002
+```
+
+Open the demo match on both ports: the same balls, chat and leaderboard appear on each. Without Docker, start two servers with the same
+`MONGODB_URI`, `JWT_SECRET` and `REDIS_URL` and different `PORT`s. `server/test/scale.test.js` checks this with two real processes. It uses a
+small stand-in that speaks the Redis protocol, or a real Redis when `TEST_REDIS_URL` is set, as in CI.
 
 ## Deploy (Render + MongoDB Atlas)
 

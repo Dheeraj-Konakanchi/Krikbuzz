@@ -1,0 +1,21 @@
+# Two servers sharing one match through Redis: http://localhost:4001 and http://localhost:4002
+x-app: &app
+  build: .
+  depends_on: [mongo, redis]
+  environment:
+    MONGODB_URI: mongodb://mongo:27017/krikbuzz
+    REDIS_URL: redis://redis:6379
+    JWT_SECRET: local-only-secret
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+services:
+  mongo:
+    image: mongo:8
+  redis:
+    image: redis:7-alpine
+  app1:
+    <<: *app
+    ports: ['4001:4000']
+  app2:
+    <<: *app
+    ports: ['4002:4000']
