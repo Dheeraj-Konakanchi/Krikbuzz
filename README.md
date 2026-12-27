@@ -4,7 +4,7 @@ A live cricket match centre featuring ball-by-ball scores over WebSocket, over p
 
 **Tech Stack:** MERN (MongoDB, Express 5, React 19, Node.js), Vite, Mongoose, and WebSockets (`ws`).
 
-**Live Link:** Add after deploying.
+**Live Demo:** https://krikbuzz-live-e5tt.onrender.com/
 
 ## Features
 
@@ -306,13 +306,13 @@ Add the required keys to your deployment environment variables.
 After deployment, check the health endpoint:
 
 ```text
-https://<your-app>.onrender.com/api/health
+https://krikbuzz-live-e5tt.onrender.com/api/health
 ```
 
 Run the load test:
 
 ```bash
-npm run test:load -- https://<your-app>.onrender.com 50 30
+npm run test:load -- https://krikbuzz-live-e5tt.onrender.com 50 30
 ```
 
 **Note:** The free Render plan may sleep when idle. The server requests its own public address every 10 minutes to help keep the service awake. An uptime monitor on `/api/health` can also be configured as an additional safeguard.
