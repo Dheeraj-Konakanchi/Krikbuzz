@@ -82,7 +82,7 @@ export default function PredictPanel({ matchId, state, loops, subscribe }) {
       )}
       <h2>Leaderboard</h2>
       {!board && <div className="skeleton" role="status" aria-label="Loading leaderboard" />}
-      {board?.length === 0 && <p className="empty">Nobody has scored yet. Make the first prediction.</p>}
+      {board?.length === 0 && <p className="empty">Nobody has scored yet.{!closed && ' Make the first prediction.'}</p>}
       {board?.length > 0 && (
         <div className="table-wrap"><table className="leaders">
           <thead><tr><th scope="col">Fan</th><th scope="col">Spot on</th><th scope="col">Overs</th><th scope="col">Points</th></tr></thead>

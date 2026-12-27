@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { useAuth } from './lib/auth.jsx';
 import Admin from './pages/Admin.jsx';
 import Enter from './pages/Enter.jsx';
@@ -29,20 +30,20 @@ function NotFound() {
 
 export default function App() {
   const { pathname } = useLocation();
-  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
       <Header />
       <main id="main" tabIndex={-1}>
-        <Routes>
+        <ErrorBoundary key={pathname}><Routes>
           <Route path="/" element={<Home />} />
           <Route path="/match/:id" element={<MatchPage />} />
           <Route path="/login" element={<Enter key="login" mode="login" />} />
           <Route path="/signup" element={<Enter key="signup" mode="signup" />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="*" element={<NotFound />} />
-        </Routes>
+        </Routes></ErrorBoundary>
       </main>
     </>
   );

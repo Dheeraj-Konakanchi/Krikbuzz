@@ -148,5 +148,5 @@ fieldset:disabled .bucket input { cursor: not-allowed; } fieldset:disabled .buck
 .reading { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .skeleton { height: 3rem; margin: .75rem 0; border-radius: 8px; background: var(--line); animation: pulse 1.4s infinite; } .skeleton.tall { height: 9rem; } .board-skeleton { height: 17rem; }
-@media (max-width: 560px) { .page { padding: 0 .6rem 2rem; } .board { padding: .9rem; } .who { display: none; } [role=tabpanel] { padding: .85rem .7rem; } .board-figures { margin-left: 0; width: 100%; } }
+@media (max-width: 560px) { [role=tab] { padding: .5rem .4rem; font-size: .95rem; } .page { padding: 0 .6rem 2rem; } .board { padding: .9rem; } .who { display: none; } [role=tabpanel] { padding: .85rem .7rem; } .board-figures { margin-left: 0; width: 100%; } }
 @media (prefers-reduced-motion: reduce) { *, ::before { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; } .flash { display: none; } }

@@ -26,7 +26,7 @@ export default function WicketAlerts({ matchId }) {
   };
   return (
     <span className="alerts">
-      <span role="status">{note}</span>
+      <span role="status" className={note ? '' : 'sr'}>{note}</span>
       <button type="button" className="button quiet small" onClick={toggle} disabled={busy} aria-pressed={on}>{on ? 'Turn off wicket alerts' : 'Get wicket alerts'}</button>
     </span>
   );

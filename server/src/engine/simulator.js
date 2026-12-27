@@ -61,7 +61,7 @@ function outcomeWeights(position, innings, required) {
     3: 0.6,
     4: 11 * intent * skill,
     6: 5 * intent * skill,
-    wicket: (3.4 * intent) / Math.sqrt(skill),
+    wicket: (4.6 * intent) / Math.sqrt(skill),
     wide: 3.2,
     noball: 0.6,
     bye: 0.6,
